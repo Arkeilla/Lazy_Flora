@@ -8,7 +8,10 @@ import SwiftUI
 
 struct GameView: View {
     var body: some View {
-        Text("In Development")
-            .navigationTitle("Your Plant")
+        ZStack {
+            Color(red: 0.984, green: 0.980, blue: 0.969).ignoresSafeArea()
+            Text("In Development")
+        }
+        .withBackButton()
     }
 }
