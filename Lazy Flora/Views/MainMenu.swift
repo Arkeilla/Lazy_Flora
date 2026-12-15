@@ -146,24 +146,6 @@ private struct SwayingPlant: View {
 // Taken from the picture: warm white paper, sage greens, dusty rose, and the soft brown of the face.
 // Change them here and the whole menu follows.
 
-private enum Palette {
-    static let paper      = Color(hex: 0xFBFAF7)
-    static let ink        = Color(hex: 0x4A3B38) // text, same brown as the pot's eyes
-
-    static let sage       = Color(hex: 0x7FA070)
-    static let sageSoft   = Color(hex: 0xE4EDDA)
-    static let rose       = Color(hex: 0xD99AA3)
-    static let roseSoft   = Color(hex: 0xF9E8EA)
-}
-
-fileprivate extension Color {
-    init(hex: UInt32) {
-        let r = Double((hex >> 16) & 0xFF) / 255.0
-        let g = Double((hex >> 8) & 0xFF) / 255.0
-        let b = Double(hex & 0xFF) / 255.0
-        self.init(.sRGB, red: r, green: g, blue: b, opacity: 1)
-    }
-}
 
 // MARK: - Button style
 // Simple and soft: a pale fill (sage for Play, rose for the rest) with one thin outline.
