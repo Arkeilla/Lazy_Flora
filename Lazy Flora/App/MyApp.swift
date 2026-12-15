@@ -3,9 +3,11 @@ import SwiftUI
 @main struct MyApp: App {
     var body: some Scene {
         WindowGroup {
-            MainMenuView()
-                .onAppear { MusicPlayer.shared.play() }
+            ContentView()
+                .withSettingsButton()
+                .onAppear {
+                    MusicManager.shared.start(fileName: "music", fileExtension: "mp3")
+                }
         }
     }
 }
-
