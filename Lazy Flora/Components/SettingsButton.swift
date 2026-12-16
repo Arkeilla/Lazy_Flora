@@ -13,6 +13,7 @@ struct SettingsButton: View {
                 .contentShape(Rectangle())         // the whole 44x44 area is tappable, not just the gear's pixels
         }
         .buttonStyle(SettingsPressStyle())
+        .clickSound()
         .accessibilityLabel("Settings")
     }
 }

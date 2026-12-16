@@ -3,6 +3,7 @@ import SwiftUI
 /// A soft paper card that pops up over the current screen.
 struct SettingsView: View {
     @ObservedObject var music = MusicManager.shared
+    @ObservedObject var sfx = SoundEffects.shared
     @Binding var isPresented: Bool
 
     var body: some View {
@@ -27,40 +28,27 @@ struct SettingsView: View {
                             .background(Circle().fill(Palette.paperDeep))
                     }
                     .buttonStyle(SettingsPressStyle())
+                    .clickSound()
                     .accessibilityLabel("Close settings")
                 }
 
-                // Music row
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack {
-                        Text("Music")
-                            .font(.system(size: 18, weight: .semibold, design: .rounded))
-                            .foregroundColor(Palette.ink)
-                        Spacer()
-                        Text(music.isMuted ? "Muted" : "\(Int((music.volume * 100).rounded()))%")
-                            .font(.system(size: 15, weight: .medium, design: .rounded))
-                            .foregroundColor(music.isMuted ? Palette.rose : Palette.sageDark)
-                    }
+                VolumeRow(
+                    title: "Music",
+                    volume: $music.volume,
+                    onToggleMute: { music.toggleMute() }
+                )
 
-                    HStack(spacing: 14) {
-                        // Tap to mute / unmute
-                        Button {
-                            withAnimation(.easeInOut(duration: 0.2)) { music.toggleMute() }
-                        } label: {
-                            Image(systemName: speakerIcon)
-                                .font(.system(size: 17, weight: .semibold))
-                                .foregroundColor(music.isMuted ? Palette.rose : Palette.sageDark)
-                                .frame(width: 44, height: 44)
-                                .background(Circle().fill(Palette.paper))
-                                .overlay(Circle().stroke(Palette.ink.opacity(0.85), lineWidth: 2))
-                        }
-                        .buttonStyle(SettingsPressStyle())
-                        .accessibilityLabel(music.isMuted ? "Unmute music" : "Mute music")
+                // Soft divider between the two rows
+                Capsule()
+                    .fill(Palette.paperDeep)
+                    .frame(height: 2)
 
-                        // Drag all the way left to mute
-                        SoftSlider(value: $music.volume)
-                    }
-                }
+                VolumeRow(
+                    title: "Sound effects",
+                    volume: $sfx.volume,
+                    onToggleMute: { sfx.toggleMute() },
+                    onSliderReleased: { sfx.playTap() }   // preview the new volume when you let go
+                )
             }
             .padding(24)
             .background(RoundedRectangle(cornerRadius: 28, style: .continuous).fill(Palette.paper))
@@ -68,15 +56,7 @@ struct SettingsView: View {
                         .stroke(Palette.ink.opacity(0.85), lineWidth: 2))
             .shadow(color: Palette.ink.opacity(0.12), radius: 14, y: 4)
             .padding(.horizontal, 32)
-        }
-    }
-
-    private var speakerIcon: String {
-        switch music.volume {
-        case 0:          return "speaker.slash.fill"
-        case ..<0.34:    return "speaker.wave.1.fill"
-        case ..<0.67:    return "speaker.wave.2.fill"
-        default:         return "speaker.wave.3.fill"
+            .frame(maxWidth: 480)   // keeps the card a nice size in a wide Mac window
         }
     }
 
@@ -87,10 +67,63 @@ struct SettingsView: View {
     }
 }
 
+/// One labelled row: title + percentage, mute button, slider.
+private struct VolumeRow: View {
+    let title: String
+    @Binding var volume: Float
+    let onToggleMute: () -> Void
+    var onSliderReleased: (() -> Void)? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(title)
+                    .font(.system(size: 18, weight: .semibold, design: .rounded))
+                    .foregroundColor(Palette.ink)
+                Spacer()
+                Text(volume == 0 ? "Muted" : "\(Int((volume * 100).rounded()))%")
+                    .font(.system(size: 15, weight: .medium, design: .rounded))
+                    .foregroundColor(volume == 0 ? Palette.rose : Palette.sageDark)
+            }
+
+            HStack(spacing: 14) {
+                // Tap to mute / unmute
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) { onToggleMute() }
+                } label: {
+                    Image(systemName: speakerIcon)
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundColor(volume == 0 ? Palette.rose : Palette.sageDark)
+                        .frame(width: 44, height: 44)
+                        .background(Circle().fill(Palette.paper))
+                        .overlay(Circle().stroke(Palette.ink.opacity(0.85), lineWidth: 2))
+                }
+                .buttonStyle(SettingsPressStyle())
+                .clickSound()
+                .accessibilityLabel(volume == 0 ? "Unmute \(title)" : "Mute \(title)")
+
+                // Drag all the way left to mute
+                SoftSlider(value: $volume, onRelease: onSliderReleased)
+                    .accessibilityLabel("\(title) volume")
+            }
+        }
+    }
+
+    private var speakerIcon: String {
+        switch volume {
+        case 0:          return "speaker.slash.fill"
+        case ..<0.34:    return "speaker.wave.1.fill"
+        case ..<0.67:    return "speaker.wave.2.fill"
+        default:         return "speaker.wave.3.fill"
+        }
+    }
+}
+
 /// Themed slider: sage fill, dusty-rose knob, ink outline.
 /// Snaps to 0 (muted) near the left edge.
 struct SoftSlider: View {
     @Binding var value: Float   // 0...1
+    var onRelease: (() -> Void)? = nil
 
     private let trackHeight: CGFloat = 14
     private let thumbSize: CGFloat = 30
@@ -130,11 +163,11 @@ struct SoftSlider: View {
                         if newValue < 0.03 { newValue = 0 }   // snap to mute
                         value = newValue
                     }
+                    .onEnded { _ in onRelease?() }
             )
         }
         .frame(height: thumbSize)
         .accessibilityElement()
-        .accessibilityLabel("Music volume")
         .accessibilityValue(value == 0 ? "Muted" : "\(Int((value * 100).rounded())) percent")
         .accessibilityAdjustableAction { direction in
             switch direction {
@@ -149,3 +182,4 @@ struct SoftSlider: View {
 #Preview {
     SettingsView(isPresented: .constant(true))
 }
+

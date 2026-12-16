@@ -1,3 +1,11 @@
+//
+//  SoundEffects.swift
+//  Lazy Flora
+//
+//  Created by JIMI HUANG on 12/16/26.
+//
+
+
 import AVFoundation
 import Combine
 import SwiftUI

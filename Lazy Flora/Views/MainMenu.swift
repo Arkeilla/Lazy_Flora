@@ -106,6 +106,7 @@ struct MainMenuView: View {
                 .padding(.vertical, 14)
         }
         .buttonStyle(MenuButtonStyle(primary: primary))
+        .clickSound()
     }
 }
 
