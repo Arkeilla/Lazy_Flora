@@ -22,7 +22,7 @@ enum SpeciesLibrary {
             id: "strawberry", name: "Strawberry", emoji: "🍓",
             note: "Sweet little berries. Likes a steady drink.",
             gaugeHours: 24, wiltHours: 36,
-            stageNames: ["Seed", "Sprout", "Leafy", "Flowering", "Ripe berries"],
+            stageNames: ["Seed", "Sprout", "Flowering", "Flowering", "Ripe berries"],
             stageStartHours: [0, 24, 60, 100, 150]
         ),
         PlantSpecies(
@@ -43,7 +43,7 @@ enum SpeciesLibrary {
             id: "sunflower", name: "Sunflower", emoji: "🌻",
             note: "Tall, sunny and cheerful.",
             gaugeHours: 18, wiltHours: 30,
-            stageNames: ["Seed", "Sprout", "Tall stem", "Budding", "In bloom"],
+            stageNames: ["Seed", "Sprout", "Seedling", "Budding", "In bloom"],
             stageStartHours: [0, 24, 60, 110, 160]
         ),
         PlantSpecies(
