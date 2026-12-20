@@ -4,6 +4,7 @@ import SwiftUI
     init() {
         #if DEBUG
         GrowthEngineChecks.runAll()
+        SaveChecks.runAll()
         #endif
     }
     var body: some Scene {
