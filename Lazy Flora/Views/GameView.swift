@@ -1,9 +1,3 @@
-//
-//  GameView.swift
-//  MyApp
-//
-//  Created by JIMI HUANG on 12/12/26.
-//
 import SwiftUI
 
 // MARK: - The game screen
@@ -29,15 +23,27 @@ private let gvRose = gv(0xD99AA3)
 private let gvRoseSoft = gv(0xF9E8EA)
 private let gvPaper = gv(0xFBFAF7)
 
+/// The game's clock. Real time, plus the debug time-travel offset in debug builds only.
+/// Every place that plants, waters or harvests must use this, so the dates all agree.
+private func gvNow(_ date: Date = Date()) -> Date {
+    #if DEBUG
+    return date.addingTimeInterval(UserDefaults.standard.double(forKey: "debugHours") * 3600)
+    #else
+    return date
+    #endif
+}
+
 struct GameView: View {
     @EnvironmentObject var game: GameStore
     @Environment(\.scenePhase) private var scenePhase
 
-    // Debug only: pretend this many hours have passed.
-    @State private var debugHours: Double = 0
+    // Debug only: pretend this many hours have passed. Saved on the device, so it survives
+    // leaving this screen and relaunching. Without that, the saved plant would be "from the future"
+    // and look frozen as soon as you left.
+    @AppStorage("debugHours") private var debugHours: Double = 0
 
     private func shifted(_ date: Date = Date()) -> Date {
-        date.addingTimeInterval(debugHours * 3600)
+        gvNow(date)
     }
 
     var body: some View {
@@ -164,6 +170,14 @@ struct GameView: View {
     // MARK: Debug time travel
 
     #if DEBUG
+    /// Shows the real numbers behind the screen, so you can see time-travel working.
+    private var debugLine: String {
+        let snap = game.snapshot(now: shifted())
+        let grown = String(format: "%.1f", snap?.growthHours ?? 0)
+        let total = Int(game.currentSpecies?.matureHours ?? 0)
+        return "DEBUG: +\(Int(debugHours))h shifted · growth \(grown)h of \(total)h"
+    }
+
     private var debugPanel: some View {
         VStack {
             Spacer()
@@ -176,7 +190,7 @@ struct GameView: View {
             .font(.system(size: 12, design: .rounded))
             .buttonStyle(.bordered)
             .padding(.bottom, 6)
-            Text("DEBUG: +\(Int(debugHours))h shifted").font(.system(size: 10)).foregroundColor(gvInk.opacity(0.4))
+            Text(debugLine).font(.system(size: 10)).foregroundColor(gvInk.opacity(0.4))
                 .padding(.bottom, 4)
         }
     }
@@ -223,7 +237,7 @@ private struct SeedChoiceView: View {
 
     private func seedCard(id: String, mystery: Bool, caption: String?) -> some View {
         let name = SpeciesLibrary.species(withID: id)?.name ?? ""
-        return Button(action: { game.plant(id) }) {
+        return Button(action: { game.plant(id, now: gvNow()) }) {
             VStack(spacing: 8) {
                 PlantThumb(id: id, silhouette: mystery)
                 Text(mystery ? "???" : name)

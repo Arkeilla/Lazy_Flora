@@ -1,10 +1,3 @@
-//
-//  GameStore.swift
-//  Lazy Flora
-//
-//  Created by JIMI HUANG on 12/20/26.
-//
-
 import Foundation
 import Combine
 
@@ -89,7 +82,7 @@ final class GameStore: ObservableObject {
     func harvest(now: Date = Date()) -> Bool {
         guard let plant = data.currentPlant,
               snapshot(now: now)?.status == .readyToHarvest else { return false }
-        data.harvests.append(HarvestRecord(speciesID: plant.speciesID, harvestedAt: now))
+        data.harvests.append(HarvestRecord(speciesID: plant.speciesID, harvestedAt: now, plantedAt: plant.plantedAt))
         data.currentPlant = nil
         persist()
         return true
@@ -105,3 +98,4 @@ final class GameStore: ObservableObject {
         SaveStore.save(data, to: url)
     }
 }
+

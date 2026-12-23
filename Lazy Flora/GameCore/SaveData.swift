@@ -1,10 +1,3 @@
-//
-//  SaveData.swift
-//  Lazy Flora
-//
-//  Created by JIMI HUANG on 12/20/26.
-//
-
 import Foundation
 
 // MARK: - Everything the game remembers
@@ -19,6 +12,8 @@ struct HarvestRecord: Codable, Equatable, Identifiable {
     var id = UUID()
     let speciesID: String
     let harvestedAt: Date
+    /// When this plant was first planted. Optional so older saves (without it) still open.
+    var plantedAt: Date? = nil
 }
 
 struct SaveData: Codable, Equatable {
@@ -57,3 +52,4 @@ struct SaveData: Codable, Equatable {
         harvests = try c.decodeIfPresent([HarvestRecord].self, forKey: .harvests) ?? []
     }
 }
+

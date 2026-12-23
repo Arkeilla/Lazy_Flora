@@ -4,12 +4,14 @@ import SwiftUI
 // A soft watercolor menu built around your plant picture. The picture is two transparent PNGs
 // that line up exactly: "PlantLeaves" (leaves and stem) and "PlantPot" (pot, soil and shadow).
 // Only the leaves sway, so the pot stays still. Play opens GameView, which must exist in your project.
-// Notebook and Plant Index still just print to the console.
+// Notebook (the journal) and Plant Index open with the same fade as Play.
 
 struct MainMenuView: View {
     // When this becomes true, GameView slides in. Going back sets it to false again.
     @State private var showGame = false
+    // Same idea for the notebook (journal) page and the plant index page.
     @State private var showNotebook = false
+    @State private var showIndex = false
     // True while the menu is fading out after Play is tapped.
     @State private var leaving = false
 
@@ -49,14 +51,13 @@ struct MainMenuView: View {
 
                     VStack(spacing: 14) {
                         menuButton("Play", systemImage: "leaf.fill", primary: true) {
-                            startGame()
+                            go { showGame = true }
                         }
                         menuButton("Notebook", systemImage: "book.closed.fill") {
-                            showNotebook = true
-                            print("Notebook tapped") // TODO: open the notebook
+                            go { showNotebook = true }
                         }
                         menuButton("Plant Index", systemImage: "square.grid.2x2.fill") {
-                            print("Plant Index tapped") // TODO: open the index
+                            go { showIndex = true }
                         }
                     }
                     .padding(.horizontal, 44)
@@ -72,6 +73,9 @@ struct MainMenuView: View {
             .navigationDestination(isPresented: $showNotebook) {
                 NotebookView()
             }
+            .navigationDestination(isPresented: $showIndex) {
+                PlantIndexView()
+            }
             // When you come back from the game, fade the menu back in.
             .onAppear {
                 withAnimation(.easeOut(duration: 0.3)) {
@@ -81,14 +85,19 @@ struct MainMenuView: View {
         }
     }
 
-    // Play: fade the menu out first, then open the game screen.
-    private func startGame() {
+    // Every button uses this: fade the menu out first, then open the screen it asked for.
+    private func go(_ open: @escaping () -> Void) {
         guard !leaving else { return }
         withAnimation(.easeInOut(duration: 0.35)) {
             leaving = true
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-            showGame = true
+            open()
+            // The new screen now covers the menu, so quietly make the menu visible again
+            // underneath. That way it's already there when Back reveals it.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                leaving = false
+            }
         }
     }
 
@@ -106,7 +115,6 @@ struct MainMenuView: View {
                 .padding(.vertical, 14)
         }
         .buttonStyle(MenuButtonStyle(primary: primary))
-        .clickSound()
     }
 }
 
@@ -143,10 +151,6 @@ private struct SwayingPlant: View {
     }
 }
 
-// MARK: - Colors
-// Taken from the picture: warm white paper, sage greens, dusty rose, and the soft brown of the face.
-// Change them here and the whole menu follows.
-
 
 // MARK: - Button style
 // Simple and soft: a pale fill (sage for Play, rose for the rest) with one thin outline.
@@ -173,5 +177,3 @@ struct MainMenuView_Previews: PreviewProvider {
         MainMenuView()
     }
 }
-
-
