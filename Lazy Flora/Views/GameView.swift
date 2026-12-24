@@ -22,6 +22,10 @@ private let gvSageSoft = gv(0xE4EDDA)
 private let gvRose = gv(0xD99AA3)
 private let gvRoseSoft = gv(0xF9E8EA)
 private let gvPaper = gv(0xFBFAF7)
+// Growth bar: a soft butter yellow, so it reads as different from the sage water bar.
+private let gvButter = gv(0xF0CF8E)
+private let gvButterSoft = gv(0xFBF1DC)
+private let gvButterLine = gv(0xE3B76B)
 
 /// The game's clock. Real time, plus the debug time-travel offset in debug builds only.
 /// Every place that plants, waters or harvests must use this, so the dates all agree.
@@ -94,7 +98,7 @@ struct GameView: View {
                         .foregroundColor(gvInk.opacity(0.6))
                 }
 
-                gauge(snap)
+                gauge(snap, species)
 
                 Button(action: {
                     if snap.status == .readyToHarvest {
@@ -114,14 +118,23 @@ struct GameView: View {
         }
     }
 
-    private func gauge(_ snap: PlantSnapshot) -> some View {
+    // Two small bars: the water (drains with time) and the growth (only ever goes up).
+    private func gauge(_ snap: PlantSnapshot, _ species: PlantSpecies) -> some View {
+        VStack(spacing: 16) {
+            waterBar(snap)
+            growthBar(snap, species)
+        }
+        .padding(.horizontal, 40)
+        .frame(maxWidth: 440)
+    }
+
+    private func waterBar(_ snap: PlantSnapshot) -> some View {
         let thirsty = snap.status == .thirsty || snap.status == .wilted
         return VStack(spacing: 8) {
-            HStack {
+            HStack(spacing: 6) {
                 Image(systemName: "drop.fill")
                 Text(gaugeText(snap))
                 Spacer()
-                Text("Growth \(Int((snap.progress * 100).rounded()))%")
             }
             .font(.system(size: 13, weight: .regular, design: .rounded))
             .foregroundColor(gvInk.opacity(0.6))
@@ -138,8 +151,40 @@ struct GameView: View {
             }
             .frame(height: 14)
         }
-        .padding(.horizontal, 40)
-        .frame(maxWidth: 440)
+    }
+
+    // Fill = real growth (growth hours / hours to fully grown). The faint notches mark where
+    // each new stage of the picture begins, so you can see how far the next change is.
+    private func growthBar(_ snap: PlantSnapshot, _ species: PlantSpecies) -> some View {
+        VStack(spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: "leaf.fill")
+                Text("Growth")
+                Spacer()
+                Text("\(Int((snap.progress * 100).rounded()))%")
+            }
+            .font(.system(size: 12, weight: .regular, design: .rounded))
+            .foregroundColor(gvInk.opacity(0.6))
+
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(gvButterSoft)
+                    Capsule()
+                        .fill(gvButter)
+                        .frame(width: max(0, geo.size.width * CGFloat(snap.progress)))
+                        .animation(.easeOut(duration: 0.5), value: snap.progress)
+                    ForEach(Array(species.stageStartHours.dropFirst().dropLast()), id: \.self) { start in
+                        Rectangle()
+                            .fill(gvInk.opacity(0.15))
+                            .frame(width: 1.5)
+                            .offset(x: geo.size.width * CGFloat(start / species.matureHours) - 0.75)
+                    }
+                }
+                .clipShape(Capsule())
+                .overlay(Capsule().stroke(gvButterLine, lineWidth: 1.5))
+            }
+            .frame(height: 10)
+        }
     }
 
     private func statusLine(_ status: PlantStatus) -> String {
