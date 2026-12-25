@@ -248,6 +248,11 @@ private struct SeedChoiceView: View {
     @EnvironmentObject var game: GameStore
     @State private var starter: [String] = []
     @State private var offer = SeedChoices.Offer(knownID: nil, mysteryID: nil)
+    // The seeds currently on offer, saved so leaving the screen (or the app) doesn't re-roll them.
+    // Looks like "first:strawberry,basil,cactus" or "next:cactus,basil" ("-" means none).
+    @AppStorage("seedOffer") private var savedOffer: String = ""
+
+    private var mode: String { game.isFirstRun ? "first" : "next" }
 
     var body: some View {
         VStack(spacing: 20) {
@@ -273,16 +278,42 @@ private struct SeedChoiceView: View {
             Spacer()
         }
         .onAppear {
-            if starter.isEmpty {
-                starter = SeedChoices.starterIDs()
-                offer = SeedChoices.offer(discovered: game.data.discovered)
+            if starter.isEmpty && offer.knownID == nil && offer.mysteryID == nil {
+                loadOffer()
             }
         }
     }
 
+    // Use the saved seeds if they are still valid for this moment, otherwise roll new ones.
+    private func loadOffer() {
+        let parts = savedOffer.components(separatedBy: ":")
+        if parts.count == 2, parts[0] == mode {
+            let ids = parts[1].components(separatedBy: ",")
+            let valid = ids.allSatisfy { $0 == "-" || SpeciesLibrary.species(withID: $0) != nil }
+            if valid {
+                if mode == "first" {
+                    starter = ids
+                    return
+                } else if ids.count == 2 {
+                    offer = SeedChoices.Offer(knownID: ids[0] == "-" ? nil : ids[0],
+                                              mysteryID: ids[1] == "-" ? nil : ids[1])
+                    return
+                }
+            }
+        }
+        starter = SeedChoices.starterIDs()
+        offer = SeedChoices.offer(discovered: game.data.discovered)
+        savedOffer = mode == "first"
+            ? "first:" + starter.joined(separator: ",")
+            : "next:\(offer.knownID ?? "-"),\(offer.mysteryID ?? "-")"
+    }
+
     private func seedCard(id: String, mystery: Bool, caption: String?) -> some View {
         let name = SpeciesLibrary.species(withID: id)?.name ?? ""
-        return Button(action: { game.plant(id, now: gvNow()) }) {
+        return Button(action: {
+            savedOffer = ""   // this choice is used up, so the next pick rolls fresh seeds
+            game.plant(id, now: gvNow())
+        }) {
             VStack(spacing: 8) {
                 PlantThumb(id: id, silhouette: mystery)
                 Text(mystery ? "???" : name)
