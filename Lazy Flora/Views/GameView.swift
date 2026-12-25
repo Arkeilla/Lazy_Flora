@@ -16,7 +16,7 @@ private func gv(_ hex: UInt32) -> Color {
           green: Double((hex >> 8) & 0xFF) / 255,
           blue: Double(hex & 0xFF) / 255)
 }
-private let gvInk = gv(0x4A3B38)
+private let gvInk = gv(0x4A3B35)
 private let gvSage = gv(0x7FA070)
 private let gvSageSoft = gv(0xE4EDDA)
 private let gvRose = gv(0xD99AA3)
