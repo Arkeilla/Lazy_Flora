@@ -5,6 +5,7 @@ struct SettingsView: View {
     @ObservedObject var music = MusicManager.shared
     @ObservedObject var sfx = SoundEffects.shared
     @Binding var isPresented: Bool
+    @AppStorage("showBars") private var showBars = false
 
     var body: some View {
         ZStack {
@@ -49,6 +50,17 @@ struct SettingsView: View {
                     onToggleMute: { sfx.toggleMute() },
                     onSliderReleased: { sfx.playTap() }   // preview the new volume when you let go
                 )
+                // Soft divider, then the switch for the water and growth bars
+                Capsule()
+                    .fill(Palette.paperDeep)
+                    .frame(height: 2)
+
+                Toggle(isOn: $showBars) {
+                    Text("Water & growth bars")
+                        .font(.system(size: 18, weight: .semibold, design: .rounded))
+                        .foregroundColor(Palette.ink)
+                }
+                .toggleStyle(SwitchToggleStyle(tint: Palette.sage))
             }
             .padding(24)
             .background(RoundedRectangle(cornerRadius: 28, style: .continuous).fill(Palette.paper))
