@@ -5,10 +5,12 @@ struct Lazy_FloraApp: App {
     @StateObject private var game = GameStore()
 
     init() {
+        Reminders.start()
         #if DEBUG
         GrowthEngineChecks.runAll()
         SaveChecks.runAll()
         SeedChoiceChecks.runAll()
+        RemindersChecks.runAll()
         #endif
     }
 

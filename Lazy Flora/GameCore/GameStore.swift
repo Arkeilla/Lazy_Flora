@@ -44,6 +44,18 @@ final class GameStore: ObservableObject {
         return GrowthEngine.snapshot(of: plant, species: species, now: now)
     }
 
+    // MARK: Reminders
+
+    /// Only the real game (its own save file) sends notifications. Self-checks that use a temporary
+    /// file must not schedule anything on the player's device.
+    private var sendsReminders: Bool { url == SaveStore.defaultURL }
+
+    /// Sets up (or clears) the notifications for the plant in the pot. Safe to call as often as you like.
+    func updateReminders(now: Date = Date(), advance: Bool = false) {
+        guard sendsReminders else { return }
+        Reminders.update(plant: data.currentPlant, species: currentSpecies, now: now, advance: advance)
+    }
+
     // MARK: Actions
 
     /// Call when the app opens or comes back to the front. Brings the saved plant up to date.
@@ -63,6 +75,7 @@ final class GameStore: ObservableObject {
         if snapshot(now: now)?.status == .readyToHarvest { return }
         data.currentPlant = GrowthEngine.water(plant, species: species, now: now)
         persist()
+        updateReminders(now: now, advance: true)
     }
 
     /// Puts a seed in the pot. Refused (returns false) if the pot is taken or the id is unknown.
@@ -74,6 +87,7 @@ final class GameStore: ObservableObject {
         data.currentPlant = PlantInstance.planting(species, at: now)
         data.discover(speciesID)
         persist()
+        updateReminders(now: now, advance: true)
         return true
     }
 
@@ -85,6 +99,7 @@ final class GameStore: ObservableObject {
         data.harvests.append(HarvestRecord(speciesID: plant.speciesID, harvestedAt: now, plantedAt: plant.plantedAt))
         data.currentPlant = nil
         persist()
+        updateReminders(now: now)
         return true
     }
 
@@ -92,6 +107,7 @@ final class GameStore: ObservableObject {
     func resetEverything() {
         data = SaveData()
         persist()
+        updateReminders()
     }
 
     private func persist() {

@@ -58,6 +58,7 @@ struct GameView: View {
 
     // Turned on from the settings popup. By default the water and growth bars are hidden.
     @AppStorage("showBars") private var showBars = false
+    @AppStorage("remindersOn") private var remindersOn = true
 
     // MARK: Watering can (drag it onto the plant)
 
@@ -229,7 +230,12 @@ struct GameView: View {
             #endif
         }
         .withBackButton()
-        .onAppear { game.refresh(now: shifted()) }
+        .onAppear {
+            game.refresh(now: shifted())
+            game.updateReminders(now: shifted())   // make sure the right reminders are set up
+        }
+        // Turning reminders on in settings sets them up straight away.
+        .onChange(of: remindersOn) { _ in game.updateReminders(now: shifted()) }
         .onReceive(Timer.publish(every: 20, on: .main, in: .common).autoconnect()) { clock = $0 }
         .onChange(of: scenePhase) { phase in
             if phase == .active { game.refresh(now: shifted()) }
@@ -410,6 +416,7 @@ struct GameView: View {
                     Button("+\(Int(h))h") { debugHours += h; game.refresh(now: shifted()) }
                 }
                 Button("Reset") { game.resetEverything(); debugHours = 0 }
+                Button("Test reminder") { Reminders.sendTest(plantName: game.currentSpecies?.name ?? "plant") }
             }
             .font(.system(size: 12, design: .rounded))
             .buttonStyle(.bordered)

@@ -6,6 +6,7 @@ struct SettingsView: View {
     @ObservedObject var sfx = SoundEffects.shared
     @Binding var isPresented: Bool
     @AppStorage("showBars") private var showBars = false
+    @AppStorage("remindersOn") private var remindersOn = true
 
     var body: some View {
         ZStack {
@@ -50,6 +51,7 @@ struct SettingsView: View {
                     onToggleMute: { sfx.toggleMute() },
                     onSliderReleased: { sfx.playTap() }   // preview the new volume when you let go
                 )
+
                 // Soft divider, then the switch for the water and growth bars
                 Capsule()
                     .fill(Palette.paperDeep)
@@ -61,6 +63,17 @@ struct SettingsView: View {
                         .foregroundColor(Palette.ink)
                 }
                 .toggleStyle(SwitchToggleStyle(tint: Palette.sage))
+
+                // Reminders: the "your plant is thirsty" notifications
+                Toggle(isOn: $remindersOn) {
+                    Text("Reminders")
+                        .font(.system(size: 18, weight: .semibold, design: .rounded))
+                        .foregroundColor(Palette.ink)
+                }
+                .toggleStyle(SwitchToggleStyle(tint: Palette.sage))
+                .onChange(of: remindersOn) { on in
+                    if !on { Reminders.cancelAll() }   // turning it off clears anything already scheduled
+                }
             }
             .padding(24)
             .background(RoundedRectangle(cornerRadius: 28, style: .continuous).fill(Palette.paper))
@@ -194,4 +207,3 @@ struct SoftSlider: View {
 #Preview {
     SettingsView(isPresented: .constant(true))
 }
-
