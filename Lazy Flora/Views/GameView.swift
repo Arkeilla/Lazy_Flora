@@ -68,7 +68,7 @@ struct GameView: View {
     // Where the spout head is inside the can picture (fractions across and down). The can tips around it.
     private let tipAnchor = UnitPoint(x: 0.105, y: 0.209)
     // How far the can sits from the top-right corner.
-    private let canMargin = CGPoint(x: 22, y: 14)
+    private let canMargin = CGPoint(x: 78, y: 14)
 
     @State private var canPhase: CanPhase = .home
     @State private var canOffset: CGSize = .zero      // how far the can has moved from its corner
@@ -77,6 +77,39 @@ struct GameView: View {
     @State private var isWatering = false
     @State private var dropsStart: Date? = nil
     @State private var clock = Date()                 // ticks every 20 seconds so the screen stays current
+
+    // The harvest celebration
+    @State private var harvestStart: Date? = nil      // when the petals started
+    @State private var isHarvesting = false
+    @State private var hop = false                    // the plant hops when you pick it
+    @State private var toast: String? = nil           // "Cherry Tomato added to your journal"
+
+    private func startHarvest() {
+        guard !isHarvesting else { return }
+        isHarvesting = true
+        let name = game.currentSpecies?.name ?? "Your plant"
+
+        // 1. The plant hops and petals burst out of the pot.
+        harvestStart = Date()
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.5)) { hop = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+            withAnimation(.spring(response: 0.4, dampingFraction: 0.5)) { hop = false }
+        }
+        // 2. A note slides up to say it went into the journal.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+            withAnimation(.easeOut(duration: 0.3)) { toast = "\(name) added to your journal" }
+        }
+        // 3. The plant is picked: it is saved to the journal and the pot empties (the seed choice fades in).
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) {
+            withAnimation(.easeInOut(duration: 0.4)) { _ = game.harvest(now: gvNow()) }
+            harvestStart = nil
+            isHarvesting = false
+        }
+        // 4. The note fades away.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3.6) {
+            withAnimation(.easeIn(duration: 0.4)) { toast = nil }
+        }
+    }
 
     private var isRipe: Bool {
         game.snapshot(now: shifted())?.status == .readyToHarvest
@@ -228,6 +261,21 @@ struct GameView: View {
             #if DEBUG
             debugPanel
             #endif
+
+            // The "added to your journal" note. It lives out here so it stays up after the pot empties.
+            if let toast = toast {
+                Text(toast)
+                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .foregroundColor(gvInk)
+                    .padding(.vertical, 10)
+                    .padding(.horizontal, 18)
+                    .background(Capsule().fill(gvSageSoft))
+                    .overlay(Capsule().stroke(gvSage, lineWidth: 1.8))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    .padding(.bottom, 110)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .allowsHitTesting(false)
+            }
         }
         .withBackButton()
         .onAppear {
@@ -251,6 +299,7 @@ struct GameView: View {
         return ZStack(alignment: .top) {
             plantScreen(now: now, plant: plant)
             DropsLayer(tip: pourTip(in: plant), plantFrame: plant, dropsStart: dropsStart)
+            HarvestBurst(plantFrame: plant, start: harvestStart)
             canView(home: home, plant: plant)
         }
         .frame(width: size.width, height: size.height)
@@ -268,7 +317,7 @@ struct GameView: View {
                     .animation(.easeInOut(duration: 0.6), value: snap.stageIndex)
                     .animation(.easeInOut(duration: 0.6), value: snap.status == .wilted)
                     .frame(width: plant.width, height: plant.height)
-                    .scaleEffect(dragScale * (bounce ? 1.03 : 1.0), anchor: .bottom)
+                    .scaleEffect(dragScale * (bounce ? 1.03 : 1.0) * (hop ? 1.1 : 1.0), anchor: .bottom)
 
                 VStack(spacing: 4) {
                     Text(species.name)
@@ -285,11 +334,12 @@ struct GameView: View {
                 }
 
                 if snap.status == .readyToHarvest {
-                    Button(action: { game.harvest(now: now) }) {
+                    Button(action: { startHarvest() }) {
                         Text("Harvest")
                             .frame(maxWidth: 220)
                     }
                     .buttonStyle(GameButtonStyle(fill: gvRoseSoft, outline: gvRose))
+                    .disabled(isHarvesting)
                 } else {
                     // Watering is done with the can in the top-right corner.
                     Text("Drag the watering can onto your plant")
@@ -545,6 +595,80 @@ private enum CanPhase { case home, dragging, pouring }
 // Where the soil is, as a fraction of the plant picture (measured from Pot.png).
 private let gvSoilX: CGFloat = 0.508
 private let gvSoilY: CGFloat = 0.626
+
+// Petals and sparkles that burst out of the pot when you harvest.
+// Every number is derived from the particle's position in the list, so it looks random but repeats.
+private struct HarvestBurst: View {
+    let plantFrame: CGRect
+    let start: Date?
+
+    var body: some View {
+        if let start = start {
+            TimelineView(.animation) { timeline in
+                Canvas { context, _ in
+                    draw(&context, age: timeline.date.timeIntervalSince(start))
+                }
+            }
+            .allowsHitTesting(false)
+        }
+    }
+
+    // A repeatable "random" number between 0 and 1.
+    private func rnd(_ i: Int, _ k: Double) -> Double {
+        let x = sin(Double(i) * 12.9898 + k * 78.233) * 43758.5453
+        return x - floor(x)
+    }
+
+    private func draw(_ context: inout GraphicsContext, age: Double) {
+        let scale = plantFrame.width / 360
+        // Where they leave from: the middle of the soil.
+        let originX = plantFrame.minX + plantFrame.width * gvSoilX
+        let originY = plantFrame.minY + plantFrame.height * (gvSoilY - 0.02)
+        let colours = [gvRose, gvButter, gvSage, gvRoseSoft, gvDrop]
+        let life = 1.0
+
+        for i in 0..<22 {
+            let t = age - rnd(i, 1) * 0.3           // each one leaves a moment apart
+            if t < 0 || t > life { continue }
+            let u = CGFloat(t / life)
+
+            let vx = (rnd(i, 2) - 0.5) * 220        // sideways speed (points per second)
+            let vy = -(140 + rnd(i, 3) * 120)       // upward speed
+            let gravity = 170.0
+            let x = originX + CGFloat(vx * t) * scale
+            let y = originY + CGFloat(vy * t + 0.5 * gravity * t * t) * scale
+
+            let size = (4 + CGFloat(rnd(i, 4)) * 4) * scale
+            let angle = rnd(i, 5) * 6.28 + t * (rnd(i, 6) - 0.5) * 8
+            let opacity = Double(1 - u * u)
+            let colour = colours[i % colours.count]
+
+            var c = context
+            c.translateBy(x: x, y: y)
+            c.rotate(by: .radians(angle))
+            if i % 3 == 0 {
+                // A little four-point sparkle
+                var star = Path()
+                let r = size * 1.1
+                let n = r * 0.28
+                star.move(to: CGPoint(x: 0, y: -r))
+                star.addLine(to: CGPoint(x: n, y: -n))
+                star.addLine(to: CGPoint(x: r, y: 0))
+                star.addLine(to: CGPoint(x: n, y: n))
+                star.addLine(to: CGPoint(x: 0, y: r))
+                star.addLine(to: CGPoint(x: -n, y: n))
+                star.addLine(to: CGPoint(x: -r, y: 0))
+                star.addLine(to: CGPoint(x: -n, y: -n))
+                star.closeSubpath()
+                c.fill(star, with: .color(colour.opacity(opacity)))
+            } else {
+                // A soft petal
+                let petal = Path(ellipseIn: CGRect(x: -size, y: -size * 0.55, width: size * 2, height: size * 1.1))
+                c.fill(petal, with: .color(colour.opacity(opacity)))
+            }
+        }
+    }
+}
 
 // Draws the falling drops and the little rings on the soil, over the whole screen.
 // "tip" is where the spout head is; the drops fall from there into the soil.

@@ -18,7 +18,7 @@ struct MainMenuView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                Palette.paper.ignoresSafeArea()
+                MenuPalette.paper.ignoresSafeArea()
 
                 VStack(spacing: 0) {
                     Spacer(minLength: 8)
@@ -29,39 +29,55 @@ struct MainMenuView: View {
 
                     Text("Sprout") // placeholder name, change anytime
                         .font(.system(size: 50, weight: .bold, design: .rounded))
-                        .foregroundColor(Palette.ink)
+                        .foregroundColor(MenuPalette.ink)
                         .padding(.top, 2)
 
                     Text("Water it. Watch it grow.")
                         .font(.system(.subheadline, design: .rounded).weight(.medium))
-                        .foregroundColor(Palette.ink.opacity(0.55))
+                        .foregroundColor(MenuPalette.ink.opacity(0.55))
                         .padding(.top, 2)
 
                     // A tiny dash-heart-dash, like the doodles in the picture
                     HStack(spacing: 7) {
-                        Capsule().fill(Palette.rose).frame(width: 14, height: 2.5)
+                        Capsule().fill(MenuPalette.rose).frame(width: 14, height: 2.5)
                         Image(systemName: "heart.fill")
                             .font(.system(size: 11))
-                            .foregroundColor(Palette.rose)
-                        Capsule().fill(Palette.rose).frame(width: 14, height: 2.5)
+                            .foregroundColor(MenuPalette.rose)
+                        Capsule().fill(MenuPalette.rose).frame(width: 14, height: 2.5)
                     }
                     .padding(.top, 12)
 
                     Spacer(minLength: 16)
 
                     VStack(spacing: 14) {
-                        menuButton("Play", systemImage: "leaf.fill", primary: true) {
+                        // Play: the big one
+                        Button {
                             go { showGame = true }
+                        } label: {
+                            HStack(spacing: 12) {
+                                MenuBadge(systemImage: "leaf.fill", tint: MenuPalette.sageDeep)
+                                Text("Play")
+                                    .font(.system(size: 24, weight: .bold, design: .rounded))
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 15)
                         }
-                        menuButton("Notebook", systemImage: "book.closed.fill") {
-                            go { showNotebook = true }
-                        }
-                        menuButton("Plant Index", systemImage: "square.grid.2x2.fill") {
-                            go { showIndex = true }
+                        .buttonStyle(PatchButtonStyle(primary: true))
+
+                        // The other two sit side by side, smaller
+                        HStack(spacing: 14) {
+                            menuTile("Notebook", systemImage: "book.closed.fill") {
+                                go { showNotebook = true }
+                            }
+                            menuTile("Plant Index", systemImage: "square.grid.2x2.fill") {
+                                go { showIndex = true }
+                            }
                         }
                     }
-                    .padding(.horizontal, 44)
-                    .padding(.bottom, 36)
+                    .padding(.horizontal, 36)
+                    // The settings gear floats in the bottom-right corner (about 44pt tall plus its
+                    // margin). This bottom padding lifts the buttons clear above it.
+                    .padding(.bottom, 20)
                 }
                 // The leaving transition: the whole menu softly fades and drifts toward you.
                 .opacity(leaving ? 0 : 1)
@@ -101,20 +117,39 @@ struct MainMenuView: View {
         }
     }
 
-    // One reusable builder so all three buttons look identical.
-    private func menuButton(
+    // A small square button: round icon badge on top, the name underneath.
+    private func menuTile(
         _ title: String,
         systemImage: String,
-        primary: Bool = false,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            Label(title, systemImage: systemImage)
-                .font(.system(.title3, design: .rounded).weight(.semibold))
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 14)
+            VStack(spacing: 8) {
+                MenuBadge(systemImage: systemImage, tint: MenuPalette.roseDeep)
+                Text(title)
+                    .font(.system(size: 16, weight: .semibold, design: .rounded))
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 14)
         }
-        .buttonStyle(MenuButtonStyle(primary: primary))
+        .buttonStyle(PatchButtonStyle(primary: false))
+    }
+}
+
+// A little round "sticker" that holds an icon.
+private struct MenuBadge: View {
+    let systemImage: String
+    let tint: Color
+
+    var body: some View {
+        ZStack {
+            Circle().fill(Color.white.opacity(0.8))
+            Circle().stroke(tint.opacity(0.55), lineWidth: 1.5)
+            Image(systemName: systemImage)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundColor(tint)
+        }
+        .frame(width: 36, height: 36)
     }
 }
 
@@ -151,23 +186,57 @@ private struct SwayingPlant: View {
     }
 }
 
+// MARK: - Colors
+// Taken from the picture: warm white paper, sage greens, dusty rose, and the soft brown of the face.
+// Change them here and the whole menu follows.
+
+private enum MenuPalette {
+    static let paper      = Color(menuHex: 0xFBFAF7)
+    static let ink        = Color(menuHex: 0x4A3B38) // text, same brown as the pot's eyes
+
+    static let sage       = Color(menuHex: 0x7FA070)
+    static let sageSoft   = Color(menuHex: 0xE4EDDA)
+    static let rose       = Color(menuHex: 0xD99AA3)
+    static let roseSoft   = Color(menuHex: 0xF9E8EA)
+    static let sageDeep   = Color(menuHex: 0x5E8A52) // icons and accents on the sage button
+    static let roseDeep   = Color(menuHex: 0xC98A93) // icons and accents on the rose buttons
+}
+
+fileprivate extension Color {
+    init(menuHex: UInt32) {
+        let r = Double((menuHex >> 16) & 0xFF) / 255.0
+        let g = Double((menuHex >> 8) & 0xFF) / 255.0
+        let b = Double(menuHex & 0xFF) / 255.0
+        self.init(.sRGB, red: r, green: g, blue: b, opacity: 1)
+    }
+}
 
 // MARK: - Button style
-// Simple and soft: a pale fill (sage for Play, rose for the rest) with one thin outline.
-// No shadows. Pressing shrinks it very slightly.
+// Soft "stitched patch" buttons: a gentle top-to-bottom wash of colour, a thin outline,
+// and a dashed seam just inside the edge, like a patch sewn onto paper. No shadows.
+// Pressing shrinks it very slightly.
 
-private struct MenuButtonStyle: ButtonStyle {
+private struct PatchButtonStyle: ButtonStyle {
     var primary: Bool
 
     func makeBody(configuration: Configuration) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+        let line = primary ? MenuPalette.sage : MenuPalette.rose
+        let top = primary ? Color(menuHex: 0xEEF4E6) : Color(menuHex: 0xFCF1F3)
+        let bottom = primary ? Color(menuHex: 0xDCE9D0) : Color(menuHex: 0xF7E1E5)
         let pressed = configuration.isPressed
+
         return configuration.label
-            .foregroundColor(Palette.ink)
-            .background(shape.fill(primary ? Palette.sageSoft : Palette.roseSoft))
-            .overlay(shape.stroke(primary ? Palette.sage : Palette.rose, lineWidth: 1.8))
+            .foregroundColor(MenuPalette.ink)
+            .background(shape.fill(LinearGradient(colors: [top, bottom], startPoint: .top, endPoint: .bottom)))
+            .overlay(shape.stroke(line, lineWidth: 1.8))
+            .overlay(
+                shape.inset(by: 6)
+                    .stroke(line.opacity(0.55),
+                            style: StrokeStyle(lineWidth: 1.2, lineCap: .round, dash: [5, 5]))
+            )
             .scaleEffect(pressed ? 0.97 : 1)
-            .opacity(pressed ? 0.85 : 1)
+            .opacity(pressed ? 0.88 : 1)
             .animation(.easeOut(duration: 0.12), value: pressed)
     }
 }
