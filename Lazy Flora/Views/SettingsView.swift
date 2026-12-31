@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// A soft paper card that pops up over the current screen.
+/// A small settings card in the app's style: soft cream wash, thin ink outline and a dashed
+/// "stitched" seam inside the edge. Four simple rows, and it scrolls if the screen is short.
 struct SettingsView: View {
     @ObservedObject var music = MusicManager.shared
     @ObservedObject var sfx = SoundEffects.shared
@@ -15,73 +16,60 @@ struct SettingsView: View {
                 .ignoresSafeArea()
                 .onTapGesture { close() }
 
-            VStack(alignment: .leading, spacing: 22) {
+            VStack(spacing: 10) {
                 // Title row
                 HStack {
                     Text("Settings")
-                        .font(.system(size: 26, weight: .bold, design: .rounded))
+                        .font(.system(size: 22, weight: .bold, design: .rounded))
                         .foregroundColor(Palette.ink)
                     Spacer()
                     Button(action: close) {
                         Image(systemName: "xmark")
-                            .font(.system(size: 15, weight: .bold))
+                            .font(.system(size: 12, weight: .bold))
                             .foregroundColor(Palette.ink)
-                            .frame(width: 36, height: 36)
-                            .background(Circle().fill(Palette.paperDeep))
+                            .frame(width: 32, height: 32)
+                            .background(Circle().fill(sv(0xF9E8EA)))
+                            .overlay(Circle().stroke(Palette.rose, lineWidth: 1.8))
                     }
                     .buttonStyle(SettingsPressStyle())
                     .clickSound()
                     .accessibilityLabel("Close settings")
                 }
 
-                VolumeRow(
-                    title: "Music",
-                    volume: $music.volume,
-                    onToggleMute: { music.toggleMute() }
-                )
+                // The rows scroll, so the card can stay small.
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 14) {
+                        VolumeRow(title: "Music", volume: $music.volume,
+                                  onToggleMute: { music.toggleMute() })
 
-                // Soft divider between the two rows
-                Capsule()
-                    .fill(Palette.paperDeep)
-                    .frame(height: 2)
+                        VolumeRow(title: "Sound effects", volume: $sfx.volume,
+                                  onToggleMute: { sfx.toggleMute() },
+                                  onSliderReleased: { sfx.playTap() })   // preview the new volume
 
-                VolumeRow(
-                    title: "Sound effects",
-                    volume: $sfx.volume,
-                    onToggleMute: { sfx.toggleMute() },
-                    onSliderReleased: { sfx.playTap() }   // preview the new volume when you let go
-                )
+                        SeamLine()
 
-                // Soft divider, then the switch for the water and growth bars
-                Capsule()
-                    .fill(Palette.paperDeep)
-                    .frame(height: 2)
+                        SwitchRow(title: "Water & growth bars", isOn: $showBars)
 
-                Toggle(isOn: $showBars) {
-                    Text("Water & growth bars")
-                        .font(.system(size: 18, weight: .semibold, design: .rounded))
-                        .foregroundColor(Palette.ink)
-                }
-                .toggleStyle(SwitchToggleStyle(tint: Palette.sage))
-
-                // Reminders: the "your plant is thirsty" notifications
-                Toggle(isOn: $remindersOn) {
-                    Text("Reminders")
-                        .font(.system(size: 18, weight: .semibold, design: .rounded))
-                        .foregroundColor(Palette.ink)
-                }
-                .toggleStyle(SwitchToggleStyle(tint: Palette.sage))
-                .onChange(of: remindersOn) { on in
-                    if !on { Reminders.cancelAll() }   // turning it off clears anything already scheduled
+                        SwitchRow(title: "Reminders", isOn: $remindersOn)
+                            .onChange(of: remindersOn) { on in
+                                if !on { Reminders.cancelAll() }   // turning it off clears scheduled ones
+                            }
+                    }
+                    .padding(.vertical, 3)
+                    .padding(.horizontal, 4)   // room for the outlines, which the scroll area would otherwise clip
                 }
             }
-            .padding(24)
-            .background(RoundedRectangle(cornerRadius: 28, style: .continuous).fill(Palette.paper))
-            .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous)
+            .padding(18)
+            .frame(maxWidth: 320, maxHeight: 400)
+            .fixedSize(horizontal: false, vertical: true)
+            .background(
+                RoundedRectangle(cornerRadius: 26, style: .continuous)
+                    .fill(LinearGradient(colors: [Color.white, sv(0xFFFEFC)], startPoint: .top, endPoint: .bottom))
+            )
+            .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous)
                         .stroke(Palette.ink.opacity(0.85), lineWidth: 2))
-            .shadow(color: Palette.ink.opacity(0.12), radius: 14, y: 4)
-            .padding(.horizontal, 32)
-            .frame(maxWidth: 480)   // keeps the card a nice size in a wide Mac window
+            .shadow(color: Palette.ink.opacity(0.14), radius: 12, y: 4)
+            .padding(.horizontal, 28)
         }
     }
 
@@ -92,7 +80,76 @@ struct SettingsView: View {
     }
 }
 
-/// One labelled row: title + percentage, mute button, slider.
+// MARK: - Small pieces
+
+// Colours as a function, so it can't clash with other files.
+private func sv(_ hex: UInt32) -> Color {
+    Color(red: Double((hex >> 16) & 0xFF) / 255,
+          green: Double((hex >> 8) & 0xFF) / 255,
+          blue: Double(hex & 0xFF) / 255)
+}
+
+/// A dashed divider.
+private struct SeamLine: View {
+    var body: some View {
+        Line()
+            .stroke(Palette.sage.opacity(0.5),
+                    style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [4, 5]))
+            .frame(height: 1.5)
+    }
+}
+
+private struct Line: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: rect.minX, y: rect.midY))
+        p.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+        return p
+    }
+}
+
+/// A title on the left and an on/off switch on the right.
+private struct SwitchRow: View {
+    let title: String
+    @Binding var isOn: Bool
+
+    var body: some View {
+        HStack {
+            Text(title)
+                .font(.system(size: 16, weight: .semibold, design: .rounded))
+                .foregroundColor(Palette.ink)
+            Spacer(minLength: 8)
+            PatchSwitch(isOn: $isOn)
+        }
+    }
+}
+
+/// A sage pill with a round knob.
+private struct PatchSwitch: View {
+    @Binding var isOn: Bool
+
+    var body: some View {
+        Button {
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.75)) { isOn.toggle() }
+        } label: {
+            ZStack {
+                Capsule().fill(isOn ? Palette.sage : sv(0xE9E2D8))
+                Capsule().stroke(Palette.ink.opacity(0.85), lineWidth: 2)
+                Circle()
+                    .fill(Color.white)
+                    .overlay(Circle().stroke(Palette.ink.opacity(0.85), lineWidth: 1.8))
+                    .frame(width: 22, height: 22)
+                    .offset(x: isOn ? 9 : -9)
+            }
+            .frame(width: 48, height: 30)
+        }
+        .buttonStyle(SettingsPressStyle())
+        .clickSound()
+        .accessibilityValue(isOn ? "On" : "Off")
+    }
+}
+
+/// Title and percentage on one line, then a small speaker button and the slider.
 private struct VolumeRow: View {
     let title: String
     @Binding var volume: Float
@@ -100,28 +157,28 @@ private struct VolumeRow: View {
     var onSliderReleased: (() -> Void)? = nil
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(title)
-                    .font(.system(size: 18, weight: .semibold, design: .rounded))
+                    .font(.system(size: 16, weight: .semibold, design: .rounded))
                     .foregroundColor(Palette.ink)
                 Spacer()
                 Text(volume == 0 ? "Muted" : "\(Int((volume * 100).rounded()))%")
-                    .font(.system(size: 15, weight: .medium, design: .rounded))
-                    .foregroundColor(volume == 0 ? Palette.rose : Palette.sageDark)
+                    .font(.system(size: 13, weight: .medium, design: .rounded))
+                    .foregroundColor(volume == 0 ? sv(0xC98A93) : sv(0x5E8A52))
             }
 
-            HStack(spacing: 14) {
+            HStack(spacing: 10) {
                 // Tap to mute / unmute
                 Button {
                     withAnimation(.easeInOut(duration: 0.2)) { onToggleMute() }
                 } label: {
                     Image(systemName: speakerIcon)
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundColor(volume == 0 ? Palette.rose : Palette.sageDark)
-                        .frame(width: 44, height: 44)
-                        .background(Circle().fill(Palette.paper))
-                        .overlay(Circle().stroke(Palette.ink.opacity(0.85), lineWidth: 2))
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(volume == 0 ? sv(0xC98A93) : sv(0x5E8A52))
+                        .frame(width: 34, height: 34)
+                        .background(Circle().fill(Color.white))
+                        .overlay(Circle().stroke(Palette.ink.opacity(0.85), lineWidth: 1.8))
                 }
                 .buttonStyle(SettingsPressStyle())
                 .clickSound()
@@ -150,8 +207,8 @@ struct SoftSlider: View {
     @Binding var value: Float   // 0...1
     var onRelease: (() -> Void)? = nil
 
-    private let trackHeight: CGFloat = 14
-    private let thumbSize: CGFloat = 30
+    private let trackHeight: CGFloat = 12
+    private let thumbSize: CGFloat = 26
 
     var body: some View {
         GeometryReader { geo in
@@ -161,7 +218,7 @@ struct SoftSlider: View {
             ZStack(alignment: .leading) {
                 // Empty track
                 Capsule()
-                    .fill(Palette.paperDeep)
+                    .fill(Color.white.opacity(0.9))
                     .frame(height: trackHeight)
                 // Filled part
                 Capsule()
@@ -175,6 +232,7 @@ struct SoftSlider: View {
                 Circle()
                     .fill(Palette.rose)
                     .overlay(Circle().stroke(Palette.ink.opacity(0.85), lineWidth: 2))
+                    .overlay(Circle().fill(Color.white.opacity(0.6)).frame(width: 7, height: 7).offset(x: -4, y: -4))
                     .frame(width: thumbSize, height: thumbSize)
                     .offset(x: x)
             }
@@ -207,3 +265,4 @@ struct SoftSlider: View {
 #Preview {
     SettingsView(isPresented: .constant(true))
 }
+

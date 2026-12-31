@@ -87,7 +87,7 @@ struct GameView: View {
     private func startHarvest() {
         guard !isHarvesting else { return }
         isHarvesting = true
-        let name = game.currentSpecies?.name ?? "Your plant"
+        let id = game.currentSpecies?.id ?? ""
 
         // 1. The plant hops and petals burst out of the pot.
         harvestStart = Date()
@@ -97,7 +97,7 @@ struct GameView: View {
         }
         // 2. A note slides up to say it went into the journal.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-            withAnimation(.easeOut(duration: 0.3)) { toast = "\(name) added to your journal" }
+            withAnimation(.easeOut(duration: 0.3)) { toast = id }
         }
         // 3. The plant is picked: it is saved to the journal and the pot empties (the seed choice fades in).
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) {
@@ -264,17 +264,37 @@ struct GameView: View {
 
             // The "added to your journal" note. It lives out here so it stays up after the pot empties.
             if let toast = toast {
-                Text(toast)
-                    .font(.system(size: 15, weight: .semibold, design: .rounded))
-                    .foregroundColor(gvInk)
-                    .padding(.vertical, 10)
-                    .padding(.horizontal, 18)
-                    .background(Capsule().fill(gvSageSoft))
-                    .overlay(Capsule().stroke(gvSage, lineWidth: 1.8))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                    .padding(.bottom, 110)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                    .allowsHitTesting(false)
+                HStack(spacing: 10) {
+                    ZStack {
+                        Circle().fill(Color.white.opacity(0.85))
+                        Circle().stroke(gv(0x5E8A52).opacity(0.5), lineWidth: 1.4)
+                        PlantThumb(id: toast, size: CGSize(width: 28, height: 28))
+                    }
+                    .frame(width: 42, height: 42)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(SpeciesLibrary.species(withID: toast)?.name ?? "Plant")
+                            .font(.system(size: 15, weight: .bold, design: .rounded))
+                            .foregroundColor(gvInk)
+                        HStack(spacing: 4) {
+                            Text("added to your journal")
+                                .font(.system(size: 12, design: .rounded))
+                                .foregroundColor(gvInk.opacity(0.6))
+                            Image(systemName: "heart.fill")
+                                .font(.system(size: 8))
+                                .foregroundColor(gvRose)
+                        }
+                    }
+                }
+                .padding(.vertical, 8)
+                .padding(.leading, 10)
+                .padding(.trailing, 20)
+                .modifier(GamePatch(top: gv(0xEEF4E6), bottom: gv(0xDCE9D0), line: gvSage, radius: 22))
+                // Top of the screen, between the back button and the gear, so it never sits on
+                // the Harvest button or the seed cards.
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .padding(.top, 4)
+                .transition(.move(edge: .top).combined(with: .opacity))
+                .allowsHitTesting(false)
             }
         }
         .withBackButton()
@@ -335,10 +355,16 @@ struct GameView: View {
 
                 if snap.status == .readyToHarvest {
                     Button(action: { startHarvest() }) {
-                        Text("Harvest")
-                            .frame(maxWidth: 220)
+                        HStack(spacing: 10) {
+                            GameBadge(systemImage: "basket.fill", tint: gv(0xC98A93))
+                            Text("Harvest")
+                                .font(.system(size: 22, weight: .bold, design: .rounded))
+                        }
+                        .padding(.vertical, 10)
+                        .padding(.horizontal, 28)
+                        .frame(maxWidth: 260)
                     }
-                    .buttonStyle(GameButtonStyle(fill: gvRoseSoft, outline: gvRose))
+                    .buttonStyle(GamePatchStyle(top: gv(0xFCF1F3), bottom: gv(0xF7E1E5), line: gvRose))
                     .disabled(isHarvesting)
                 } else {
                     // Watering is done with the can in the top-right corner.
@@ -520,10 +546,14 @@ private struct SeedChoiceView: View {
         }
     }
 
-    // Use the saved seeds if they are still valid for this moment, otherwise roll new ones.
+    // Use the saved seeds only if they are still right for THIS moment, otherwise roll new ones.
+    // The saved text is tagged with how many harvests exist, so an offer left over from an earlier
+    // harvest can never come back. For the "next" offer it is also checked against what you have
+    // discovered: the known seed must be one you have, the mystery seed one you don't.
     private func loadOffer() {
+        let tag = "\(mode)\(game.data.harvests.count)"
         let parts = savedOffer.components(separatedBy: ":")
-        if parts.count == 2, parts[0] == mode {
+        if parts.count == 2, parts[0] == tag {
             let ids = parts[1].components(separatedBy: ",")
             let valid = ids.allSatisfy { $0 == "-" || SpeciesLibrary.species(withID: $0) != nil }
             if valid {
@@ -531,17 +561,22 @@ private struct SeedChoiceView: View {
                     starter = ids
                     return
                 } else if ids.count == 2 {
-                    offer = SeedChoices.Offer(knownID: ids[0] == "-" ? nil : ids[0],
-                                              mysteryID: ids[1] == "-" ? nil : ids[1])
-                    return
+                    let known = ids[0] == "-" ? nil : ids[0]
+                    let mystery = ids[1] == "-" ? nil : ids[1]
+                    let mysteryOK = mystery == nil || !game.data.discovered.contains(mystery!)
+                    let knownOK = known == nil || game.data.discovered.isEmpty || game.data.discovered.contains(known!)
+                    if mysteryOK && knownOK {
+                        offer = SeedChoices.Offer(knownID: known, mysteryID: mystery)
+                        return
+                    }
                 }
             }
         }
         starter = SeedChoices.starterIDs()
         offer = SeedChoices.offer(discovered: game.data.discovered)
         savedOffer = mode == "first"
-            ? "first:" + starter.joined(separator: ",")
-            : "next:\(offer.knownID ?? "-"),\(offer.mysteryID ?? "-")"
+            ? "\(tag):" + starter.joined(separator: ",")
+            : "\(tag):\(offer.knownID ?? "-"),\(offer.mysteryID ?? "-")"
     }
 
     private func seedCard(id: String, mystery: Bool, caption: String?) -> some View {
@@ -572,22 +607,6 @@ private struct SeedChoiceView: View {
 }
 
 // The grown plant, cropped close. A silhouette (mystery) is the same picture painted one flat colour.
-private struct PlantThumb: View {
-    let id: String
-    let silhouette: Bool
-
-    var body: some View {
-        Image("\(id)_4")
-            .resizable()
-            .renderingMode(silhouette ? .template : .original)
-            .aspectRatio(contentMode: .fit)
-            .foregroundColor(gv(0xD9C2C6))
-            .scaleEffect(1.25, anchor: UnitPoint(x: 0.5, y: 0.42))
-            .frame(width: 110, height: 120)
-            .clipped()
-    }
-}
-
 // MARK: - Watering: drops and measuring
 
 private enum CanPhase { case home, dragging, pouring }
@@ -751,6 +770,58 @@ private struct GameButtonStyle: ButtonStyle {
             .overlay(Capsule().stroke(outline, lineWidth: 1.8))
             .scaleEffect(configuration.isPressed ? 0.96 : 1.0)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
+// The app's "stitched patch" look (same as the main menu): soft colour wash, thin outline and a
+// dashed seam just inside the edge.
+private struct GamePatch: ViewModifier {
+    let top: Color
+    let bottom: Color
+    let line: Color
+    var radius: CGFloat = 26
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        content
+            .background(shape.fill(LinearGradient(colors: [top, bottom], startPoint: .top, endPoint: .bottom)))
+            .overlay(shape.stroke(line, lineWidth: 1.8))
+            .overlay(
+                shape.inset(by: 5)
+                    .stroke(line.opacity(0.55), style: StrokeStyle(lineWidth: 1.2, lineCap: .round, dash: [5, 5]))
+            )
+    }
+}
+
+private struct GamePatchStyle: ButtonStyle {
+    let top: Color
+    let bottom: Color
+    let line: Color
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundColor(gvInk)
+            .modifier(GamePatch(top: top, bottom: bottom, line: line, radius: 28))
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .opacity(configuration.isPressed ? 0.88 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
+// A little round "sticker" holding an icon.
+private struct GameBadge: View {
+    let systemImage: String
+    let tint: Color
+
+    var body: some View {
+        ZStack {
+            Circle().fill(Color.white.opacity(0.8))
+            Circle().stroke(tint.opacity(0.55), lineWidth: 1.5)
+            Image(systemName: systemImage)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundColor(tint)
+        }
+        .frame(width: 34, height: 34)
     }
 }
 

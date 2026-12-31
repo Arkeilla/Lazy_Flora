@@ -112,10 +112,7 @@ private struct JournalRow: View {
             HStack(spacing: 14) {
                 ZStack {
                     Circle().fill(jn(0xE4EDDA))
-                    Image("\(entry.speciesID)_4")
-                        .resizable()
-                        .scaledToFit()
-                        .padding(6)
+                    PlantThumb(id: entry.speciesID, size: CGSize(width: 38, height: 38))
                 }
                 .frame(width: 54, height: 54)
 
@@ -169,3 +166,4 @@ private func jn(_ hex: UInt32) -> Color {
           blue: Double(hex & 0xFF) / 255.0,
           opacity: 1)
 }
+
