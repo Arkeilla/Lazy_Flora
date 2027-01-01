@@ -570,7 +570,7 @@ private struct SeedChoiceView: View {
                 .font(.system(size: 15, design: .rounded))
                 .foregroundColor(gvInk.opacity(0.6))
 
-            HStack(spacing: 12) {
+            HStack(spacing: 14) {   // space between the cards
                 if game.isFirstRun {
                     ForEach(starter, id: \.self) { id in
                         seedCard(id: id, mystery: false, caption: nil)
@@ -580,7 +580,7 @@ private struct SeedChoiceView: View {
                     if let id = offer.mysteryID { seedCard(id: id, mystery: true, caption: "Mystery seed") }
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 24)   // space between the cards and the sides of the screen
             Spacer()
         }
         .onAppear {
@@ -630,10 +630,14 @@ private struct SeedChoiceView: View {
             game.plant(id, now: gvNow())
         }) {
             VStack(spacing: 8) {
-                PlantThumb(id: id, silhouette: mystery)
+                // Three cards share the width on the first pick, so the pictures are smaller then.
+                let thumb: CGFloat = game.isFirstRun ? 78 : 110
+                PlantThumb(id: id, silhouette: mystery, size: CGSize(width: thumb, height: thumb * 1.05))
                 Text(mystery ? "???" : name)
                     .font(.system(size: 16, weight: .semibold, design: .rounded))
                     .foregroundColor(gvInk)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
                 if let caption = caption {
                     Text(caption)
                         .font(.system(size: 12, design: .rounded))
@@ -642,7 +646,7 @@ private struct SeedChoiceView: View {
             }
             .frame(maxWidth: 170)
             .padding(.vertical, 14)
-            .padding(.horizontal, 8)
+            .padding(.horizontal, 10)
             .background(RoundedRectangle(cornerRadius: 22).fill(mystery ? gvRoseSoft : gvSageSoft))
             .overlay(RoundedRectangle(cornerRadius: 22).stroke(mystery ? gvRose : gvSage, lineWidth: 1.8))
         }
