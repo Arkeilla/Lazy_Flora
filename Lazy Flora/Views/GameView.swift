@@ -76,6 +76,9 @@ struct GameView: View {
     @State private var bounce = false                 // a little hop when the water lands
     @State private var isWatering = false
     @State private var dropsStart: Date? = nil
+    @State private var happyStart: Date? = nil        // hearts and sparkles after the water lands
+    @State private var squash = CGSize(width: 1, height: 1)   // the plant squishes a little when watered
+    @State private var sway: Double = 0                        // and wiggles side to side
     @State private var clock = Date()                 // ticks every 20 seconds so the screen stays current
 
     // The harvest celebration
@@ -146,10 +149,26 @@ struct GameView: View {
                width: canW, height: canW * canAspect)
     }
 
-    /// Where the spout head must be while pouring: above the soil, a touch right of centre.
+    /// Where the water lands: always on the TOP of the plant, whatever its size. The can rises with
+    /// the plant as it grows. (The numbers are measured from the plant pictures: the highest point of
+    /// each plant at each stage, as fractions across and down the picture.)
+    private func impactPoint(in plant: CGRect) -> CGPoint {
+        let stage = game.snapshot(now: shifted())?.stageIndex ?? 0
+        let id = game.currentSpecies?.id ?? ""
+        let tops = gvPlantTops[id] ?? gvPlantTops["cactus"]!
+        let top = tops[min(max(stage, 0), tops.count - 1)]
+        // A little below the very top, so the water lands on the plant and not above it.
+        return CGPoint(x: plant.minX + plant.width * top.x,
+                       y: plant.minY + plant.height * (top.y + 0.03))
+    }
+
+    /// Where the spout head must be while pouring: up and to the right of the landing spot, with
+    /// enough room for a visible stream, and never so high that it runs into the top buttons.
     private func pourTip(in plant: CGRect) -> CGPoint {
-        CGPoint(x: plant.minX + plant.width * (gvSoilX + 0.02),
-                y: plant.minY + plant.height * (gvSoilY - 0.19))
+        let impact = impactPoint(in: plant)
+        let wanted = impact.y - plant.height * 0.17
+        let y = min(max(wanted, 78), impact.y - 44)
+        return CGPoint(x: impact.x + plant.width * 0.07, y: y)
     }
 
     private func canView(home: CGRect, plant: CGRect) -> some View {
@@ -222,25 +241,47 @@ struct GameView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
             withAnimation(.easeInOut(duration: 0.3)) { canPhase = .pouring }
         }
-        // 3. Drops start falling.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) { dropsStart = Date() }
-        // 4. The first drops land: the gauge fills and the plant hops.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+        // 3. The stream starts once the can has tipped.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.65) { dropsStart = Date() }
+        // 4. The first water lands on the soil: the gauge fills and the plant reacts.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.95) {
             game.water(now: gvNow())
-            withAnimation(.spring(response: 0.35, dampingFraction: 0.45)) { bounce = true }
+            happyStart = Date()
+            plantReacts()
         }
-        // 5. The can tips back and floats home.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.35) {
+        // 5. The can tips back and floats home while the last drops are still landing.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) {
             withAnimation(.easeInOut(duration: 0.55)) {
                 canPhase = .home
                 canOffset = .zero
             }
-            withAnimation(.spring(response: 0.4, dampingFraction: 0.6)) { bounce = false }
         }
         // 6. Done: the can can be dragged again.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.05) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) { isWatering = false }
+        // 7. Clean up the water and hearts once they have faded.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3.6) {
             dropsStart = nil
-            isWatering = false
+            happyStart = nil
+        }
+    }
+
+    /// Squash, stretch, then a little side-to-side wiggle, like a happy plant drinking.
+    private func plantReacts() {
+        func step(_ delay: Double, _ animation: Animation, _ change: @escaping () -> Void) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                withAnimation(animation, change)
+            }
+        }
+        step(0.00, .easeOut(duration: 0.10)) { squash = CGSize(width: 1.06, height: 0.93) }          // squash
+        step(0.12, .spring(response: 0.25, dampingFraction: 0.4)) {                                   // stretch up
+            squash = CGSize(width: 0.97, height: 1.07); sway = 3
+        }
+        step(0.32, .spring(response: 0.3, dampingFraction: 0.5)) {
+            squash = CGSize(width: 1.02, height: 0.99); sway = -2.5
+        }
+        step(0.55, .spring(response: 0.4, dampingFraction: 0.6)) { sway = 1.5 }
+        step(0.75, .spring(response: 0.45, dampingFraction: 0.7)) {
+            squash = CGSize(width: 1, height: 1); sway = 0
         }
     }
 
@@ -318,7 +359,8 @@ struct GameView: View {
 
         return ZStack(alignment: .top) {
             plantScreen(now: now, plant: plant)
-            DropsLayer(tip: pourTip(in: plant), plantFrame: plant, dropsStart: dropsStart)
+            DropsLayer(tip: pourTip(in: plant), impact: impactPoint(in: plant), plantFrame: plant, dropsStart: dropsStart)
+            HappyBurst(plantFrame: plant, start: happyStart)
             HarvestBurst(plantFrame: plant, start: harvestStart)
             canView(home: home, plant: plant)
         }
@@ -337,7 +379,9 @@ struct GameView: View {
                     .animation(.easeInOut(duration: 0.6), value: snap.stageIndex)
                     .animation(.easeInOut(duration: 0.6), value: snap.status == .wilted)
                     .frame(width: plant.width, height: plant.height)
-                    .scaleEffect(dragScale * (bounce ? 1.03 : 1.0) * (hop ? 1.1 : 1.0), anchor: .bottom)
+                    .scaleEffect(dragScale * (hop ? 1.1 : 1.0), anchor: .bottom)
+                    .scaleEffect(x: squash.width, y: squash.height, anchor: .bottom)
+                    .rotationEffect(.degrees(sway), anchor: .bottom)
 
                 VStack(spacing: 4) {
                     Text(species.name)
@@ -612,6 +656,16 @@ private struct SeedChoiceView: View {
 private enum CanPhase { case home, dragging, pouring }
 
 // Where the soil is, as a fraction of the plant picture (measured from Pot.png).
+// Where the top of each plant is at each of its 5 growth stages: (across, down) as fractions of
+// the picture. Measured from the art, so the water always lands on the top of the plant.
+private let gvPlantTops: [String: [(x: CGFloat, y: CGFloat)]] = [
+    "strawberry": [(0.523, 0.583), (0.535, 0.451), (0.584, 0.322), (0.456, 0.252), (0.534, 0.211)],
+    "tomato":     [(0.522, 0.583), (0.510, 0.503), (0.557, 0.327), (0.500, 0.215), (0.451, 0.147)],
+    "basil":      [(0.523, 0.583), (0.511, 0.490), (0.521, 0.375), (0.517, 0.273), (0.484, 0.242)],
+    "sunflower":  [(0.520, 0.583), (0.529, 0.493), (0.518, 0.353), (0.498, 0.237), (0.523, 0.094)],
+    "cactus":     [(0.523, 0.583), (0.504, 0.470), (0.510, 0.385), (0.499, 0.199), (0.521, 0.127)]
+]
+
 private let gvSoilX: CGFloat = 0.508
 private let gvSoilY: CGFloat = 0.626
 
@@ -689,68 +743,248 @@ private struct HarvestBurst: View {
     }
 }
 
-// Draws the falling drops and the little rings on the soil, over the whole screen.
-// "tip" is where the spout head is; the drops fall from there into the soil.
+// The water, in a chunky cartoon style: a fat, wobbly, see-through stream that pours out of the
+// spout onto the plant, bursts into a splash where it lands, and throws off round droplets.
+// It is drawn BELOW the can, so it looks like it comes out of the spout.
 private struct DropsLayer: View {
-    let tip: CGPoint
+    let tip: CGPoint            // where the spout head is while pouring
+    let impact: CGPoint         // where the water lands on the plant
     let plantFrame: CGRect
     let dropsStart: Date?
+
+    // Tunable numbers (points, for a 360-wide plant; everything scales with the plant).
+    private let spoutOffset = CGPoint(x: -9, y: 6)   // where the water leaves, from the spout head
+    private let reachTime = 0.22                      // seconds for the stream to reach the plant
+    private let runFor = 1.0                          // seconds the pouring lasts
+    private let thickness: CGFloat = 7                // how fat the stream is at the spout (it widens)
 
     var body: some View {
         if let start = dropsStart {
             TimelineView(.animation) { timeline in
                 Canvas { context, _ in
-                    drawDrops(&context, age: timeline.date.timeIntervalSince(start))
+                    draw(&context, age: timeline.date.timeIntervalSince(start))
                 }
             }
             .allowsHitTesting(false)
         }
     }
 
-    private func drawDrops(_ context: inout GraphicsContext, age: Double) {
-        let scale = plantFrame.width / 360
-        // Where each drop lands, in points either side of centre. Fixed numbers, so it looks natural but repeatable.
-        let dxs: [CGFloat] = [-14, -6, 2, 10, -10, 4, -2, 8, -8]
-        let dys: [CGFloat] = [0, 8, -6, 4, -10, 10, 0, -4, 6]
-        let fall = 0.45   // seconds for one drop to fall
+    private func draw(_ context: inout GraphicsContext, age: Double) {
+        let s = plantFrame.width / 360
+        let soil = CGPoint(x: plantFrame.minX + plantFrame.width * gvSoilX,
+                           y: plantFrame.minY + plantFrame.height * gvSoilY)
+        drawWetSoil(&context, centre: soil, age: age, s: s)
 
-        for i in 0..<dxs.count {
-            let a = age - Double(i) * 0.08       // each drop leaves a moment after the last
+        // 0 while pouring, 1 once it has stopped. Everything shrinks and fades as it goes 0 -> 1.
+        let off = min(1, max(0, (age - (runFor - 0.3)) / 0.3))
+        if off >= 1 { return }
+        let keep = 1 - off
+        let origin = CGPoint(x: tip.x + spoutOffset.x * s, y: tip.y + spoutOffset.y * s)
+
+        drawStream(&context, from: origin, s: s, age: age, keep: keep)
+        if age > reachTime {
+            drawSplash(&context, s: s, age: age - reachTime, keep: keep)
+        }
+    }
+
+    // The stream: a soft ribbon from the spout to the plant, thicker at the bottom, with wobbly edges.
+    private func drawStream(_ context: inout GraphicsContext, from o: CGPoint, s: CGFloat, age: Double, keep: Double) {
+        let reach = CGFloat(min(1, age / reachTime))          // how much of the way down the front has got
+        let steps = 20
+        var centre: [CGPoint] = []
+        var half: [CGFloat] = []
+        for k in 0...steps {
+            let u = reach * CGFloat(k) / CGFloat(steps)
+            // Slightly curved: the water arcs, then falls.
+            let x = o.x + (impact.x - o.x) * u
+            let y = o.y + (impact.y - o.y) * u * u
+            centre.append(CGPoint(x: x, y: y))
+            let wobble = 1 + 0.18 * CGFloat(sin(Double(u) * 13 - age * 16))
+            let base: CGFloat = (thickness * 0.5 + 3.2 * u) * s
+            half.append(base * wobble * CGFloat(keep))
+        }
+        var left: [CGPoint] = []
+        var right: [CGPoint] = []
+        for k in 0...steps {
+            let a = centre[max(k - 1, 0)], b = centre[min(k + 1, steps)]
+            let dx = b.x - a.x, dy = b.y - a.y
+            let len = max(hypot(dx, dy), 0.001)
+            let nx = -dy / len, ny = dx / len
+            left.append(CGPoint(x: centre[k].x + nx * half[k], y: centre[k].y + ny * half[k]))
+            right.append(CGPoint(x: centre[k].x - nx * half[k], y: centre[k].y - ny * half[k]))
+        }
+        var body = Path()
+        body.move(to: left[0])
+        for pt in left.dropFirst() { body.addLine(to: pt) }
+        for pt in right.reversed() { body.addLine(to: pt) }
+        body.closeSubpath()
+        context.fill(body, with: .color(gvDrop.opacity(0.62)))
+        context.stroke(body, with: .color(gvDropLine.opacity(0.55)), style: StrokeStyle(lineWidth: 1.4 * s, lineJoin: .round))
+
+        // A pale highlight streak down one side, so it looks glossy and wet.
+        var shine = Path()
+        for (k, pt) in left.enumerated() {
+            let inward = CGPoint(x: pt.x + (centre[k].x - pt.x) * 0.45, y: pt.y + (centre[k].y - pt.y) * 0.45)
+            if k == 0 { shine.move(to: inward) } else { shine.addLine(to: inward) }
+        }
+        context.stroke(shine, with: .color(Color.white.opacity(0.75)),
+                       style: StrokeStyle(lineWidth: 1.6 * s * CGFloat(keep), lineCap: .round))
+    }
+
+    // Where the water hits: a wobbly wave of water over the plant, a crown of round blobs, and
+    // droplets flying out and falling back.
+    private func drawSplash(_ context: inout GraphicsContext, s: CGFloat, age: Double, keep: Double) {
+        let k = CGFloat(keep)
+        let grow = CGFloat(min(1, age / 0.18))
+        let c = impact
+
+        // A glossy cap of water sitting on the top of the plant: a soft blob that wobbles.
+        var cap = Path()
+        let pts = 14
+        for i in 0...pts {
+            let th = Double(i) / Double(pts) * 2 * .pi
+            let wob: CGFloat = 2.2 * CGFloat(sin(age * 10 + Double(i) * 1.7))
+            let rr: CGFloat = (15 + wob) * s * grow * k
+            let x: CGFloat = c.x + CGFloat(cos(th)) * rr * 1.15
+            let y: CGFloat = c.y - 2 * s + CGFloat(sin(th)) * rr * 0.62
+            if i == 0 { cap.move(to: CGPoint(x: x, y: y)) } else { cap.addLine(to: CGPoint(x: x, y: y)) }
+        }
+        cap.closeSubpath()
+        context.fill(cap, with: .color(gvDrop.opacity(0.55)))
+        context.stroke(cap, with: .color(gvDropLine.opacity(0.6)), style: StrokeStyle(lineWidth: 1.4 * s, lineJoin: .round))
+        let gloss = CGRect(x: c.x - 9 * s * grow * k, y: c.y - 9 * s * grow * k, width: 9 * s * grow * k, height: 4 * s * grow * k)
+        context.fill(Path(ellipseIn: gloss), with: .color(Color.white.opacity(0.7)))
+
+        // Drips running down the plant from the top, one after another.
+        let dripX: [CGFloat] = [-11, 1, 10]
+        for i in 0..<3 {
+            let period = 0.85
+            let a = (age - Double(i) * 0.28).truncatingRemainder(dividingBy: period)
+            if age < Double(i) * 0.28 || a < 0 { continue }
+            let u = CGFloat(a / period)
+            let x: CGFloat = c.x + dripX[i] * s
+            let y: CGFloat = c.y + 6 * s + u * u * plantFrame.height * 0.13
+            let r: CGFloat = 3.4 * s * k
+            let alpha = Double(1 - u) * 0.95
+            let rect = CGRect(x: x - r, y: y - r * 1.5, width: r * 2, height: r * 3)
+            context.fill(Path(ellipseIn: rect), with: .color(gvDrop.opacity(alpha)))
+            context.stroke(Path(ellipseIn: rect), with: .color(gvDropLine.opacity(alpha * 0.7)), lineWidth: 1.1 * s)
+        }
+
+        // Droplets thrown out and pulled back down, over and over.
+        let vxs: [CGFloat] = [-95, -62, -36, -14, 14, 36, 62, 95]
+        for i in 0..<8 {
+            let period = 0.55
+            let a = (age - Double(i) * 0.07).truncatingRemainder(dividingBy: period)
+            if age < Double(i) * 0.07 || a < 0 { continue }
+            let t = CGFloat(a)
+            let vy: CGFloat = -(120 + CGFloat((i * 17) % 40)) * s
+            let x: CGFloat = c.x + vxs[i] * s * t
+            let fall: CGFloat = 0.5 * 420 * s * t * t
+            let y: CGFloat = c.y + vy * t + fall
+            let life = CGFloat(a / period)
+            let r: CGFloat = (3.2 + CGFloat(i % 3)) * s * (1 - 0.45 * life) * k
+            bead(&context, x: x, y: y, r: r, alpha: Double(1 - life * 0.8) * 0.9)
+        }
+    }
+
+    // One round water bead with a white shine.
+    private func bead(_ context: inout GraphicsContext, x: CGFloat, y: CGFloat, r: CGFloat, alpha: Double) {
+        let rect = CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)
+        context.fill(Path(ellipseIn: rect), with: .color(gvDrop.opacity(alpha)))
+        context.stroke(Path(ellipseIn: rect), with: .color(gvDropLine.opacity(alpha * 0.7)), lineWidth: max(1, r * 0.22))
+        context.fill(Path(ellipseIn: CGRect(x: x - r * 0.55, y: y - r * 0.6, width: r * 0.5, height: r * 0.5)),
+                     with: .color(Color.white.opacity(alpha * 0.9)))
+    }
+
+    // The soil darkens while it is being watered and dries back after.
+    private func drawWetSoil(_ context: inout GraphicsContext, centre: CGPoint, age: Double, s: CGFloat) {
+        let rise = min(1, max(0, (age - 0.3) / 0.9))
+        let dry = min(1, max(0, (age - 2.0) / 0.9))
+        let strength = rise * (1 - dry)
+        if strength <= 0 { return }
+        let w = plantFrame.width * 0.30
+        let h = plantFrame.height * 0.042
+        let rect = CGRect(x: centre.x - w / 2, y: centre.y - h / 2, width: w, height: h)
+        context.fill(Path(ellipseIn: rect), with: .color(Color(red: 0.16, green: 0.10, blue: 0.08).opacity(0.28 * strength)))
+        let shine = rect.insetBy(dx: w * 0.3, dy: h * 0.3).offsetBy(dx: -w * 0.08, dy: -h * 0.12)
+        context.fill(Path(ellipseIn: shine), with: .color(Color.white.opacity(0.22 * strength)))
+    }
+}
+
+// Little hearts and sparkles that float up from the plant after a good drink.
+private struct HappyBurst: View {
+    let plantFrame: CGRect
+    let start: Date?
+
+    var body: some View {
+        if let start = start {
+            TimelineView(.animation) { timeline in
+                Canvas { context, _ in
+                    draw(&context, age: timeline.date.timeIntervalSince(start))
+                }
+            }
+            .allowsHitTesting(false)
+        }
+    }
+
+    private func draw(_ context: inout GraphicsContext, age: Double) {
+        let life = 1.4
+        if age < 0 || age > life { return }
+        let s = plantFrame.width / 360
+        let cx = plantFrame.minX + plantFrame.width * gvSoilX
+        let baseY = plantFrame.minY + plantFrame.height * 0.42
+        // Fixed numbers, so it looks the same every time.
+        let xs: [CGFloat] = [-70, -35, -5, 30, 62, 85, -55, 48]
+        let delays: [Double] = [0, 0.08, 0.03, 0.12, 0.05, 0.15, 0.18, 0.22]
+        let rise: [CGFloat] = [70, 90, 110, 80, 100, 65, 60, 75]
+
+        for i in xs.indices {
+            let a = age - delays[i]
             if a < 0 { continue }
-            let x = tip.x + dxs[i] * scale
-            let landY = plantFrame.minY + plantFrame.height * gvSoilY + dys[i] * scale
-
-            if a < fall {
-                // Falling: speeds up like a real drop.
-                let u = CGFloat(a / fall)
-                let startY = tip.y + 8 * scale
-                let y = startY + (landY - startY) * u * u
-                drawDrop(&context, x: x, y: y, r: 4.5 * scale)
-            } else if a < fall + 0.35 {
-                // Landed: a small ring spreads across the soil and fades.
-                let p = CGFloat((a - fall) / 0.35)
-                let rw = (4 + 22 * p) * scale
-                let rect = CGRect(x: x - rw / 2, y: landY - rw * 0.15, width: rw, height: rw * 0.3)
-                context.stroke(Path(ellipseIn: rect),
-                               with: .color(gvDropLine.opacity(0.7 * Double(1 - p))),
-                               lineWidth: 1.5)
+            let p = CGFloat(min(a / (life - 0.25), 1))
+            let x = cx + (xs[i] + 8 * sin(p * 6 + CGFloat(i))) * s
+            let y = baseY - rise[i] * p * s
+            let alpha = Double(1 - p * p)
+            let size = 7 * s * (0.5 + 0.5 * min(p * 4, 1))
+            if i % 2 == 0 {
+                context.fill(heart(CGPoint(x: x, y: y), size), with: .color(gvRose.opacity(alpha)))
+            } else {
+                context.fill(sparkle(CGPoint(x: x, y: y), size * 1.2), with: .color(gvButterLine.opacity(alpha)))
             }
         }
     }
 
-    private func drawDrop(_ context: inout GraphicsContext, x: CGFloat, y: CGFloat, r: CGFloat) {
-        // A round bottom plus a pointed top, filled together to make a teardrop.
-        var point = Path()
-        point.move(to: CGPoint(x: x, y: y - r * 2.4))
-        point.addLine(to: CGPoint(x: x - r * 0.9, y: y - r * 0.4))
-        point.addLine(to: CGPoint(x: x + r * 0.9, y: y - r * 0.4))
-        point.closeSubpath()
-        context.fill(point, with: .color(gvDrop))
-        context.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)),
-                     with: .color(gvDrop))
-        // A tiny shine
-        context.fill(Path(ellipseIn: CGRect(x: x - r * 0.5, y: y - r * 0.3, width: r * 0.4, height: r * 0.6)),
-                     with: .color(Color.white.opacity(0.7)))
+    private func heart(_ c: CGPoint, _ r: CGFloat) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: c.x, y: c.y + r * 0.9))
+        p.addCurve(to: CGPoint(x: c.x - r, y: c.y - r * 0.1),
+                   control1: CGPoint(x: c.x - r * 0.4, y: c.y + r * 0.6),
+                   control2: CGPoint(x: c.x - r, y: c.y + r * 0.3))
+        p.addCurve(to: CGPoint(x: c.x, y: c.y - r * 0.45),
+                   control1: CGPoint(x: c.x - r, y: c.y - r * 0.9),
+                   control2: CGPoint(x: c.x - r * 0.2, y: c.y - r * 0.95))
+        p.addCurve(to: CGPoint(x: c.x + r, y: c.y - r * 0.1),
+                   control1: CGPoint(x: c.x + r * 0.2, y: c.y - r * 0.95),
+                   control2: CGPoint(x: c.x + r, y: c.y - r * 0.9))
+        p.addCurve(to: CGPoint(x: c.x, y: c.y + r * 0.9),
+                   control1: CGPoint(x: c.x + r, y: c.y + r * 0.3),
+                   control2: CGPoint(x: c.x + r * 0.4, y: c.y + r * 0.6))
+        p.closeSubpath()
+        return p
+    }
+
+    private func sparkle(_ c: CGPoint, _ r: CGFloat) -> Path {
+        var p = Path()
+        let inner = r * 0.35
+        for k in 0..<8 {
+            let angle = Double(k) * .pi / 4 - .pi / 2
+            let radius = k % 2 == 0 ? r : inner
+            let pt = CGPoint(x: c.x + CGFloat(cos(angle)) * radius, y: c.y + CGFloat(sin(angle)) * radius)
+            if k == 0 { p.move(to: pt) } else { p.addLine(to: pt) }
+        }
+        p.closeSubpath()
+        return p
     }
 }
 
@@ -832,4 +1066,3 @@ private struct PlainPressStyle: ButtonStyle {
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }
-
