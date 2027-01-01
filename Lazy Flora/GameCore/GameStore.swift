@@ -105,6 +105,7 @@ final class GameStore: ObservableObject {
 
     /// Wipes the save. For a debug button only.
     func resetEverything() {
+        SaveStore.deleteBackup(for: url)   // so the old game can't come back from the backup
         data = SaveData()
         persist()
         updateReminders()
